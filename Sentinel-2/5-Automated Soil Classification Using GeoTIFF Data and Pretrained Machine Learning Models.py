@@ -102,10 +102,7 @@ classified_0_5 = classified_0_5[border_size:-border_size, border_size:-border_si
 classified_5_15 = classified_5_15[border_size:-border_size, border_size:-border_size]
 
 # Update metadata settings to correct the resized image dimensions
-new_transform = rasterio.transform.Affine(
-    transform.a, transform.b, transform.c + border_size * transform.a,
-    transform.d, transform.e, transform.f + border_size * transform.e
-)
+new_transform = transform * rasterio.Affine.translation(border_size, border_size)
 
 # Update metadata to save the new images with corrected dimensions
 meta.update({
@@ -118,7 +115,7 @@ meta.update({
 output_image_0_5_path = "classified_soil_map_0_5_Sentinel2.tif"
 output_image_5_15_path = "classified_soil_map_5_15_Sentinel2.tif"
 
-meta.update({"count": 1, "dtype": "float32", "driver": "GTiff", "transform": transform, "crs": crs})
+meta.update({"count": 1, "dtype": "float32", "driver": "GTiff", "transform": new_transform, "crs": crs})
 
 with rasterio.open(output_image_0_5_path, "w", **meta) as dst:
     dst.write(classified_0_5, 1)  # Save 0-5 cm classification map

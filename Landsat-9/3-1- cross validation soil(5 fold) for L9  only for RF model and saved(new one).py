@@ -6,7 +6,9 @@ Created on Fri May 30 21:41:54 2025
 """
 
 import pandas as pd
+import pickle
 from sklearn.model_selection import StratifiedKFold
+from sklearn.base import clone
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import SVC
 from sklearn.metrics import confusion_matrix, accuracy_score, cohen_kappa_score
@@ -52,9 +54,6 @@ for clay_target in clay_targets:
     X_clay = data_clay[selected_features_clay]
     y_clay = data_clay[clay_target] > data_clay[clay_target].median()
 
-    # Apply SMOTE to balance classes
-    smote = SMOTE(random_state=42)
-    X_clay_balanced, y_clay_balanced = smote.fit_resample(X_clay, y_clay)
 
     print(f"\n--- Clay Classification Results ({clay_target}) ---")
     for model_name, model in models.items():
@@ -64,14 +63,20 @@ for clay_target in clay_targets:
         kappa_list = []
         cm_total = np.zeros((2, 2))
 
-        for train_idx, test_idx in skf.split(X_clay_balanced, y_clay_balanced):
-            X_train, X_test = X_clay_balanced.iloc[train_idx], X_clay_balanced.iloc[test_idx]
-            y_train, y_test = y_clay_balanced.iloc[train_idx], y_clay_balanced.iloc[test_idx]
+        for train_idx, test_idx in skf.split(X_clay, y_clay):
+            X_train, X_test = X_clay.iloc[train_idx], X_clay.iloc[test_idx]
+            y_train, y_test = y_clay.iloc[train_idx], y_clay.iloc[test_idx]
+            # Resample training observations only; leave the test fold untouched.
+            X_train, y_train = SMOTE(random_state=42).fit_resample(X_train, y_train)
+            model = clone(model)
             model.fit(X_train, y_train)
             y_pred = model.predict(X_test)
             accuracy_list.append(accuracy_score(y_test, y_pred))
             kappa_list.append(cohen_kappa_score(y_test, y_pred))
             cm_total += confusion_matrix(y_test, y_pred)
+
+        X_full, y_full = SMOTE(random_state=42).fit_resample(X_clay, y_clay)
+        model = clone(model).fit(X_full, y_full)
 
         print(f"Accuracy: {np.mean(accuracy_list):.4f} ± {np.std(accuracy_list):.4f}")
         print(f"Kappa: {np.mean(kappa_list):.4f} ± {np.std(kappa_list):.4f}")
@@ -91,14 +96,16 @@ for clay_target in clay_targets:
             )
 
 # Prepare data for Sand
+        with open(f'clay_model_{clay_target}.pkl', 'wb') as handle:
+            pickle.dump({'model': model, 'accuracy': accuracy_list, 'kappa': kappa_list,
+                         'confusion_matrix': cm_total, 'features': selected_features_clay,
+                         'target': clay_target}, handle)
+
 for sand_target in sand_targets:
     data_sand = data.dropna(subset=selected_features_sand + [sand_target])
     X_sand = data_sand[selected_features_sand]
     y_sand = data_sand[sand_target] > data_sand[sand_target].median()
 
-    # Apply SMOTE to balance classes
-    smote = SMOTE(random_state=42)
-    X_sand_balanced, y_sand_balanced = smote.fit_resample(X_sand, y_sand)
 
     print(f"\n--- Sand Classification Results ({sand_target}) ---")
     for model_name, model in models.items():
@@ -108,14 +115,20 @@ for sand_target in sand_targets:
         kappa_list = []
         cm_total = np.zeros((2, 2))
 
-        for train_idx, test_idx in skf.split(X_sand_balanced, y_sand_balanced):
-            X_train, X_test = X_sand_balanced.iloc[train_idx], X_sand_balanced.iloc[test_idx]
-            y_train, y_test = y_sand_balanced.iloc[train_idx], y_sand_balanced.iloc[test_idx]
+        for train_idx, test_idx in skf.split(X_sand, y_sand):
+            X_train, X_test = X_sand.iloc[train_idx], X_sand.iloc[test_idx]
+            y_train, y_test = y_sand.iloc[train_idx], y_sand.iloc[test_idx]
+            # Resample training observations only; leave the test fold untouched.
+            X_train, y_train = SMOTE(random_state=42).fit_resample(X_train, y_train)
+            model = clone(model)
             model.fit(X_train, y_train)
             y_pred = model.predict(X_test)
             accuracy_list.append(accuracy_score(y_test, y_pred))
             kappa_list.append(cohen_kappa_score(y_test, y_pred))
             cm_total += confusion_matrix(y_test, y_pred)
+
+        X_full, y_full = SMOTE(random_state=42).fit_resample(X_sand, y_sand)
+        model = clone(model).fit(X_full, y_full)
 
         print(f"Accuracy: {np.mean(accuracy_list):.4f} ± {np.std(accuracy_list):.4f}")
         print(f"Kappa: {np.mean(kappa_list):.4f} ± {np.std(kappa_list):.4f}")
@@ -133,3 +146,8 @@ for sand_target in sand_targets:
                 f"{sand_target} - {model_name} Feature Importance",
                 f"{sand_target}_{model_name.replace(' ', '_')}_feature_importance"
             )
+
+        with open(f'sand_model_{sand_target}.pkl', 'wb') as handle:
+            pickle.dump({'model': model, 'accuracy': accuracy_list, 'kappa': kappa_list,
+                         'confusion_matrix': cm_total, 'features': selected_features_sand,
+                         'target': sand_target}, handle)
